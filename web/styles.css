@@ -127,6 +127,10 @@ main {
   transform: translateX(3px);
 }
 
+.natural-query-entry[hidden] {
+  display: none;
+}
+
 .section small {
   margin: 3px 0 0;
   color: var(--muted);
@@ -225,6 +229,29 @@ main {
 .btn.block {
   width: 100%;
   margin-top: 8px;
+}
+
+.export-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.export-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.export-toggle::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+#export[open] .export-toggle::after {
+  transform: translateY(2px) rotate(225deg);
 }
 
 .topbar {

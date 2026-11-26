@@ -6,7 +6,7 @@
   <title>进度监控</title>
   <link rel="icon" type="image/png" href="./favicon.png?v=20260628-1">
   <link rel="shortcut icon" href="./favicon.ico?v=20260628-1">
-  <link rel="stylesheet" href="./styles.css?v=20260817-1">
+  <link rel="stylesheet" href="./styles.css?v=20261126-1">
 </head>
 <body>
   <div class="app">
@@ -18,7 +18,7 @@
         </div>
       </div>
 
-      <button class="natural-query-entry" id="naturalQueryButton" type="button">
+      <button class="natural-query-entry" id="naturalQueryButton" type="button" hidden>
         <span class="natural-query-entry-copy">
           <strong>自然语言查询</strong>
           <small>用一句话快速查找进量数据</small>
@@ -43,8 +43,8 @@
         <small>上传后自动校验字段并重算 summary；看板默认切到每个学部的最新期次。</small>
       </div>
 
-      <div class="section" id="export">
-        <h2>导出</h2>
+      <details class="section" id="export">
+        <summary class="btn export-toggle">导出</summary>
         <button class="btn block" id="exportLatest">导出最新期次</button>
         <button class="btn block" id="exportAll">导出完整 Summary</button>
         <button class="btn block" id="exportQuery">导出查询明细</button>
@@ -60,7 +60,7 @@
         <button class="btn block primary" id="broadcastHigh">播报高中到钉钉</button>
         <button class="btn block primary" id="broadcastZipin">播报自拼到钉钉</button>
         <button class="btn block primary" id="broadcastLec1">播报1元占比到钉钉</button>
-      </div>
+      </details>
     </aside>
 
     <main id="mainContent">
