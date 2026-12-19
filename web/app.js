@@ -9,6 +9,7 @@ const state = {
   showDailyData: false,
   aggregateChannel: false,
   aggregateGrade: false,
+  showMiddleWeeklyReport: false,
   currentRows: [],
   reportUrls: {},
 };
@@ -28,6 +29,12 @@ const readOnlyMode = window.DASHBOARD_READ_ONLY === true;
 const tableColumns = ["学部", "期次", "线索渠道二级分类", "价体", "年级", "target_time", "下单日期", "目标", "现状", "差距", "完成率", "进度"];
 const dailyTableColumns = ["学部", "期次", "线索渠道二级分类", "价体", "年级", "下单日期", "当日现状"];
 const metricDepartments = ["小学", "初中", "高中", "自拼"];
+const channelFilterOptions = ["AI托管", "爆量再植课", "大模型外呼", "常规外呼", "LEC内测", "包包卡", "未报量"];
+const channelReportGroups = [
+  { label: "常规", channels: new Set(["爆量再植课", "常规外呼"]) },
+  { label: "外部", channels: new Set(["LEC内测", "包包卡"]) },
+  { label: "LLM", channels: new Set(["AI托管", "大模型外呼", "未报量"]) },
+];
 const gradeOrder = ["一年级", "二年级", "三年级", "四年级", "五年级", "六年级", "初一", "初二", "初三", "高一", "高二", "高三"];
 const gradeOrderIndex = new Map(gradeOrder.map((grade, index) => [grade, index]));
 const departmentOrderIndex = new Map(metricDepartments.map((department, index) => [department, index]));
@@ -74,6 +81,15 @@ function dailyChannelLabel(row) {
   return payment ? `${channel}-${payment}` : String(channel);
 }
 
+function channelReportGroup(channel) {
+  const value = String(channel ?? "");
+  const matchedGroup = channelReportGroups.find(group => group.channels.has(value));
+  if (matchedGroup) return matchedGroup.label;
+  if (value.startsWith("爆量")) return "常规";
+  if (value.startsWith("外部微转")) return "外部";
+  return "LLM";
+}
+
 function currentExportColumns() {
   if (!isAggregateView()) return state.showDailyData ? dailyTableColumns : tableColumns;
   const dimensions = ["学部", "期次"];
@@ -94,6 +110,12 @@ function uploadStatus(kind, type, message) {
   const el = document.getElementById(`${kind}UploadStatus`);
   el.textContent = message;
   el.className = `upload-status show ${type}`;
+  const statusTitle = document.getElementById("dataStatusTitle");
+  const statusText = document.getElementById("dataStatusText");
+  if (statusTitle && statusText) {
+    statusTitle.textContent = `${kind === "demo" ? "demo" : "target"} ${type === "error" ? "更新失败" : type === "pending" ? "更新中" : "已更新"}`;
+    statusText.textContent = message;
+  }
 }
 
 function syncStatusText(sync) {
@@ -179,6 +201,14 @@ function rowsFromPayload(payload) {
 function renderFileInfo(files) {
   document.getElementById("demoInfo").innerHTML = `当前：${files.demo?.name || "-"}<br>上传时间：${files.demo?.uploaded_at || "尚未上传"}`;
   document.getElementById("targetInfo").innerHTML = `当前：${files.target?.name || "-"}<br>上传时间：${files.target?.uploaded_at || "尚未上传"}`;
+  const statusTitle = document.getElementById("dataStatusTitle");
+  const statusText = document.getElementById("dataStatusText");
+  if (statusTitle && statusText) {
+    statusTitle.textContent = "demo 已更新";
+    statusText.textContent = files.demo?.uploaded_at
+      ? `更新于 ${files.demo.uploaded_at}`
+      : "尚未上传";
+  }
 }
 
 function isBehindProgress(row) {
@@ -250,7 +280,6 @@ function renderDepartmentMetrics() {
   tbody.innerHTML = "";
   metricDepartments.forEach(department => {
     const metrics = metricsForRows(state.latestRows.filter(row => row["学部"] === department));
-    const behindCount = fmtNumber(metrics.behind_count);
     const tr = document.createElement("tr");
     tr.innerHTML = `
       <th scope="row">${department}</th>
@@ -258,16 +287,9 @@ function renderDepartmentMetrics() {
       <td>${fmtNumber(metrics.current_total)}</td>
       <td class="red">${fmtPercent(metrics.completion) || "-"}</td>
       <td>${fmtPercent(metrics.avg_progress) || "-"}</td>
-      <td class="red">
-        <button
-          class="metric-drilldown"
-          type="button"
-          aria-label="查看${department}${behindCount}个落后项"
-          ${metrics.behind_count ? "" : "disabled"}
-        >${behindCount}</button>
-      </td>
+      <td><button class="metric-channel-drilldown btn" type="button" aria-label="查看${department}渠道">看渠道</button></td>
     `;
-    tr.querySelector(".metric-drilldown").addEventListener("click", () => showBehindDetails(department));
+    tr.querySelector(".metric-channel-drilldown").addEventListener("click", () => showChannelDetails(department));
     tbody.appendChild(tr);
   });
 }
@@ -515,7 +537,7 @@ function buildFilters() {
   const dateRows = state.scope === "latest" ? state.latestDailyRows : state.dailyRows;
   fillMultiSelect("filterDepartment", uniqueOptions(rows, "学部"));
   fillMultiSelect("filterTerm", uniqueOptions(rows, "期次"), state.scope === "latest" ? "最新期次（默认）" : "全部期次");
-  fillMultiSelect("filterChannel", uniqueOptions(rows, "线索渠道二级分类"));
+  fillMultiSelect("filterChannel", channelFilterOptions);
   fillMultiSelect("filterPayment", uniqueOptions(rows, "价体").map(String));
   fillMultiSelect(
     "filterOrderDate",
@@ -717,6 +739,128 @@ function aggregateDailyRows(rows) {
   return { rows: [...grouped.values()].sort(compareAggregateRows) };
 }
 
+function middleWeeklyReportRows() {
+  const selected = {
+    "期次": selectedValues("filterTerm"),
+    "线索渠道二级分类": selectedValues("filterChannel"),
+    "价体": selectedValues("filterPayment"),
+    "年级": selectedValues("filterGrade"),
+  };
+  const scopeRows = state.scope === "latest" ? state.latestRows : state.allRows;
+  const rows = scopeRows.filter(row => row["学部"] === "初中" && Object.entries(selected).every(([field, values]) => (
+    !values.length || values.includes(String(row[field] ?? ""))
+  )));
+  const reportRows = channelReportGroups.map(group => {
+    const groupRows = rows.filter(row => channelReportGroup(row["线索渠道二级分类"]) === group.label);
+    const target = groupRows.reduce((sum, row) => sum + Number(row["目标"] || 0), 0);
+    const achieved = groupRows.reduce((sum, row) => sum + Number(row["现状"] || 0), 0);
+    return { channel: group.label, target, achieved, rate: target ? achieved / target : null };
+  });
+  const totalTarget = reportRows.reduce((sum, row) => sum + row.target, 0);
+  const totalAchieved = reportRows.reduce((sum, row) => sum + row.achieved, 0);
+  reportRows.push({
+    channel: "总计",
+    target: totalTarget,
+    achieved: totalAchieved,
+    rate: totalTarget ? totalAchieved / totalTarget : null,
+    total: true,
+  });
+  return reportRows;
+}
+
+function renderMiddleWeeklyReport() {
+  const panel = document.getElementById("middleWeeklyReport");
+  panel.hidden = !state.showMiddleWeeklyReport;
+  if (!state.showMiddleWeeklyReport) return;
+  document.getElementById("middleWeeklyReportBody").innerHTML = middleWeeklyReportRows().map(row => `
+    <tr${row.total ? ' class="weekly-report-total"' : ""}>
+      <td>${row.channel}</td>
+      <td class="num">${fmtNumber(row.target)}</td>
+      <td class="num">${fmtNumber(row.achieved)}</td>
+      <td class="num">${row.rate === null ? "-" : `${Math.round(row.rate * 100)}%`}</td>
+    </tr>
+  `).join("");
+}
+
+function exportMiddleWeeklyReportImage() {
+  const rows = middleWeeklyReportRows();
+  const width = 1528;
+  const headerHeight = 100;
+  const rowHeight = 135;
+  const totalHeight = 145;
+  const height = headerHeight + rowHeight * 3 + totalHeight;
+  const columns = { channel: 72, target: 770, achieved: 1100, bar: 1240, rate: 1460 };
+  const number = value => fmtNumber(value);
+  const text = (value, x, y, anchor = "start", attributes = "") => (
+    `<text x="${x}" y="${y}" text-anchor="${anchor}" ${attributes}>${escapeHtml(value)}</text>`
+  );
+  const header = `
+    <rect width="${width}" height="${headerHeight}" fill="#f4f7fb"/>
+    ${text("渠道", columns.channel, 62, "start", 'fill="#657b96" font-size="23" font-weight="650"')}
+    ${text("报量", columns.target, 62, "end", 'fill="#657b96" font-size="23" font-weight="650"')}
+    ${text("达成", columns.achieved, 62, "end", 'fill="#657b96" font-size="23" font-weight="650"')}
+    ${text("达成率", columns.rate, 62, "end", 'fill="#657b96" font-size="23" font-weight="650"')}
+    <line x1="0" y1="${headerHeight}" x2="${width}" y2="${headerHeight}" stroke="#dfe7f1"/>
+  `;
+  const body = rows.slice(0, 3).map((row, index) => {
+    const top = headerHeight + index * rowHeight;
+    const center = top + rowHeight / 2 + 10;
+    const color = ["#5d8ef0", "#55a99b", "#9b8ae5"][index];
+    const rate = row.rate === null ? null : Math.round(row.rate * 100);
+    return `
+      ${index ? `<line x1="0" y1="${top}" x2="${width}" y2="${top}" stroke="#e7edf4"/>` : ""}
+      <circle cx="50" cy="${center - 8}" r="7" fill="${color}"/>
+      ${text(row.channel, 76, center, "start", 'fill="#1c3458" font-size="30" font-weight="650"')}
+      ${text(number(row.target), columns.target, center, "end", 'fill="#2c4568" font-size="29" font-weight="600"')}
+      ${text(number(row.achieved), columns.achieved, center, "end", 'fill="#2c4568" font-size="29" font-weight="600"')}
+      <rect x="${columns.bar}" y="${center - 11}" width="140" height="9" rx="5" fill="#edf1f6"/>
+      ${rate === null ? "" : `<rect x="${columns.bar}" y="${center - 11}" width="${140 * Math.min(rate, 100) / 100}" height="9" rx="5" fill="${color}"/>`}
+      ${text(rate === null ? "-" : `${rate}%`, columns.rate, center, "end", 'fill="#1c3458" font-size="28" font-weight="700"')}
+    `;
+  }).join("");
+  const total = rows[3];
+  const totalTop = headerHeight + rowHeight * 3;
+  const totalCenter = totalTop + totalHeight / 2 + 10;
+  const totalRate = total.rate === null ? null : Math.round(total.rate * 100);
+  const totalRow = `
+    <path d="M 0 ${totalTop} H ${width} V ${height - 22} Q ${width} ${height} ${width - 22} ${height} H 22 Q 0 ${height} 0 ${height - 22} Z" fill="#172f53"/>
+    ${text("Σ", 50, totalCenter, "middle", 'fill="#dce8ff" font-size="19" font-weight="700"')}
+    ${text("总计", 78, totalCenter, "start", 'fill="#ffffff" font-size="30" font-weight="700"')}
+    ${text(number(total.target), columns.target, totalCenter, "end", 'fill="#ffffff" font-size="29" font-weight="700"')}
+    ${text(number(total.achieved), columns.achieved, totalCenter, "end", 'fill="#ffffff" font-size="29" font-weight="700"')}
+    <rect x="${columns.bar}" y="${totalCenter - 11}" width="140" height="9" rx="5" fill="#ffffff" fill-opacity=".2"/>
+    ${totalRate === null ? "" : `<rect x="${columns.bar}" y="${totalCenter - 11}" width="${140 * Math.min(totalRate, 100) / 100}" height="9" rx="5" fill="#a8c6ff"/>`}
+    ${text(totalRate === null ? "-" : `${totalRate}%`, columns.rate, totalCenter, "end", 'fill="#ffffff" font-size="28" font-weight="700"')}
+  `;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><g font-family="PingFang SC,-apple-system,BlinkMacSystemFont,Microsoft YaHei,sans-serif">${header}${body}${totalRow}</g><rect x="1" y="1" width="${width - 2}" height="${height - 2}" rx="22" fill="none" stroke="#dce5f0" stroke-width="2"/></svg>`;
+  const source = new Image();
+  const svgUrl = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
+  source.onload = () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext("2d").drawImage(source, 0, 0);
+    URL.revokeObjectURL(svgUrl);
+    canvas.toBlob(blob => {
+      if (!blob) {
+        toast("图片生成失败，请重试");
+        return;
+      }
+      const imageUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = imageUrl;
+      link.download = "初中周报.png";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(imageUrl), 1000);
+    }, "image/png");
+  };
+  source.onerror = () => {
+    URL.revokeObjectURL(svgUrl);
+    toast("图片生成失败，请重试");
+  };
+  source.src = svgUrl;
+}
+
 function renderDailyAggregateCell(row, column) {
   if (["招生目标", "成单量", "量级GAP", "当日现状"].includes(column)) {
     return `<td class="num">${fmtNumber(row[column])}</td>`;
@@ -768,6 +912,7 @@ function render() {
         : state.aggregateChannel ? dailyAggregateRows(baseRows) : dailyGradeAggregateRows(baseRows);
   const rows = aggregate ? aggregate.rows : sortDetailRows(baseRows);
   state.currentRows = rows;
+  renderMiddleWeeklyReport();
   renderCurrentSummary(baseRows);
   renderTableMode();
   const department = selectedLabel("filterDepartment", "");
@@ -969,6 +1114,23 @@ function showBehindDetails(department) {
     setSelectedValues(id, [], document.getElementById(id).dataset.allLabel || "全部");
   });
   document.querySelectorAll(".chip").forEach(el => el.classList.toggle("active", el.dataset.chip === "behind"));
+  document.getElementById("toggleScopeButton").textContent = "切换到全部期次";
+  render();
+  document.getElementById("summary").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function showChannelDetails(department) {
+  state.scope = "latest";
+  state.chip = "all";
+  state.showDailyData = false;
+  state.aggregateChannel = true;
+  state.aggregateGrade = false;
+  buildFilters();
+  setSelectedValues("filterDepartment", [department]);
+  ["filterTerm", "filterChannel", "filterPayment", "filterOrderDate", "filterGrade"].forEach(id => {
+    setSelectedValues(id, [], document.getElementById(id).dataset.allLabel || "全部");
+  });
+  document.querySelectorAll(".chip").forEach(el => el.classList.toggle("active", el.dataset.chip === "all"));
   document.getElementById("toggleScopeButton").textContent = "切换到全部期次";
   render();
   document.getElementById("summary").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1255,6 +1417,8 @@ function bindEvents() {
     [
       "demoUploadButton",
       "targetUploadButton",
+      "demoUploadTopButton",
+      "targetUploadTopButton",
       "naturalQueryButton",
       "exportQuery",
       "broadcastOverall",
@@ -1272,6 +1436,8 @@ function bindEvents() {
 
   document.getElementById("demoUploadButton").addEventListener("click", () => reloadFixedFile("demo"));
   document.getElementById("targetUploadButton").addEventListener("click", () => reloadFixedFile("target"));
+  document.getElementById("demoUploadTopButton").addEventListener("click", () => reloadFixedFile("demo"));
+  document.getElementById("targetUploadTopButton").addEventListener("click", () => reloadFixedFile("target"));
 
   document.addEventListener("click", closeMultiSelectMenus);
   window.addEventListener("resize", repositionOpenMultiSelectMenus);
@@ -1290,6 +1456,13 @@ function bindEvents() {
   document.getElementById("dailyGradeAggregateButton").addEventListener("click", openDailyGradeAggregate);
   document.getElementById("dailyChannelAggregateButton").addEventListener("click", openDailyChannelAggregate);
   document.getElementById("toggleScopeButton").addEventListener("click", toggleScope);
+  document.getElementById("middleWeeklyReportButton").addEventListener("click", event => {
+    state.showMiddleWeeklyReport = !state.showMiddleWeeklyReport;
+    event.currentTarget.setAttribute("aria-expanded", String(state.showMiddleWeeklyReport));
+    event.currentTarget.classList.toggle("active", state.showMiddleWeeklyReport);
+    renderMiddleWeeklyReport();
+  });
+  document.getElementById("exportMiddleWeeklyReport").addEventListener("click", exportMiddleWeeklyReportImage);
   document.getElementById("showAllButton").addEventListener("click", () => { if (state.scope !== "all") toggleScope(); });
   document.getElementById("refreshButton").addEventListener("click", loadState);
   document.getElementById("exportLatest").addEventListener("click", () => {

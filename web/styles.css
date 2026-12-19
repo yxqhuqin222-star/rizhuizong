@@ -28,6 +28,67 @@ button, input, select { font: inherit; }
   grid-template-columns: 288px minmax(0, 1fr);
 }
 
+/* The daily workflow is intentionally presented in the main column. The
+   legacy sidebar remains in the DOM so existing export and update handlers
+   continue to work. */
+aside { display: none; }
+
+.app { display: block; }
+
+.topbar,
+.data-status,
+.metrics-panel,
+.panel {
+  max-width: 1180px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.topbar {
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.title h1 {
+  font-size: 32px;
+  letter-spacing: -0.02em;
+}
+
+.data-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fbfcfe;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.data-status strong { color: var(--ink); }
+.data-status-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: #4f8665;
+}
+
+.metric-channel-drilldown {
+  min-height: 30px;
+  padding: 0 10px;
+  color: var(--blue);
+  white-space: nowrap;
+}
+
+.metric-channel-drilldown:hover {
+  border-color: #adc1e8;
+  background: var(--blue-weak);
+}
+
 aside {
   border-right: 1px solid var(--line);
   background: #fbfcfe;
@@ -884,6 +945,37 @@ main.query-mode > #summary {
   max-height: none;
 }
 
+.middle-weekly-report {
+  margin: 0 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.middle-weekly-report h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.middle-weekly-report-head {
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+
+#middleWeeklyReportTable .weekly-report-total {
+  color: #fff;
+  background: #172f53;
+  font-weight: 700;
+}
+
+#middleWeeklyReportTable .weekly-report-total td {
+  color: inherit;
+  font-weight: 700;
+}
+
 #summary.daily-mode .chips {
   padding-bottom: 10px;
 }
@@ -1128,4 +1220,24 @@ td.num, th.num { text-align: right; }
     flex-wrap: wrap;
   }
   .query-pagination { flex-wrap: wrap; }
+}
+#export {
+  max-width: 1180px;
+  margin: 0 auto 16px;
+  padding: 0;
+  border: 0;
+}
+
+#export .export-toggle {
+  width: max-content;
+  min-width: 72px;
+}
+
+#export #broadcastOverall,
+#export #broadcastPrimary,
+#export #broadcastMiddle,
+#export #broadcastHigh,
+#export #broadcastZipin,
+#export #broadcastLec1 {
+  display: none;
 }

@@ -6,7 +6,7 @@
   <title>进度监控</title>
   <link rel="icon" type="image/png" href="./favicon.png?v=20260628-1">
   <link rel="shortcut icon" href="./favicon.ico?v=20260628-1">
-  <link rel="stylesheet" href="./styles.css?v=20261126-1">
+  <link rel="stylesheet" href="./styles.css?v=20261209-1">
 </head>
 <body>
   <div class="app">
@@ -43,6 +43,29 @@
         <small>上传后自动校验字段并重算 summary；看板默认切到每个学部的最新期次。</small>
       </div>
 
+
+    </aside>
+
+    <main id="mainContent">
+      <div class="topbar" id="overview">
+        <div class="title">
+          <h1>招生进度</h1>
+        </div>
+        <div class="actions">
+          <button class="btn" id="targetUploadTopButton">更新 target</button>
+          <button class="btn primary" id="demoUploadTopButton">上传今日 demo</button>
+          <button class="btn" id="downloadWorkbook">导出 Excel</button>
+          <button class="btn" id="showAllButton" hidden>查看全部期次</button>
+          <button class="btn" id="refreshButton" hidden>重新生成 Summary</button>
+        </div>
+      </div>
+
+      <div class="data-status" id="dataStatus" aria-live="polite">
+        <span class="data-status-dot" aria-hidden="true"></span>
+        <strong id="dataStatusTitle">demo 数据</strong>
+        <span id="dataStatusText">读取中...</span>
+      </div>
+
       <details class="section" id="export">
         <summary class="btn export-toggle">导出</summary>
         <button class="btn block" id="exportLatest">导出最新期次</button>
@@ -61,19 +84,6 @@
         <button class="btn block primary" id="broadcastZipin">播报自拼到钉钉</button>
         <button class="btn block primary" id="broadcastLec1">播报1元占比到钉钉</button>
       </details>
-    </aside>
-
-    <main id="mainContent">
-      <div class="topbar" id="overview">
-        <div class="title">
-          <h1>进度监控</h1>
-        </div>
-        <div class="actions">
-          <button class="btn" id="showAllButton">查看全部期次</button>
-          <button class="btn" id="downloadWorkbook">导出 Excel</button>
-          <button class="btn primary" id="refreshButton">重新生成 Summary</button>
-        </div>
-      </div>
 
       <section class="panel natural-query-panel" id="naturalQueryPanel" hidden>
         <div class="panel-head">
@@ -162,11 +172,11 @@
             <thead>
               <tr>
                 <th>学部</th>
-                <th>最新期次目标</th>
-                <th>最新期次现状</th>
+                <th>目标</th>
+                <th>现状</th>
                 <th>完成率</th>
                 <th>平均进度</th>
-                <th>落后项</th>
+                <th>渠道</th>
               </tr>
             </thead>
             <tbody id="departmentMetricsBody"></tbody>
@@ -182,6 +192,7 @@
             <button class="btn" id="dailyChannelAggregateButton" type="button" aria-pressed="false">渠道聚合</button>
             <button class="btn" id="toggleDailyButton" aria-pressed="false">展示日数据</button>
             <button class="btn" id="toggleScopeButton">切换到全部期次</button>
+            <button class="btn" id="middleWeeklyReportButton" type="button" aria-expanded="false">初中周报</button>
             <button class="btn" id="exportCurrent">导出当前视图</button>
           </div>
         </div>
@@ -243,11 +254,25 @@
             <tbody id="summaryBody"></tbody>
           </table>
         </div>
+        <div class="middle-weekly-report" id="middleWeeklyReport" hidden>
+          <div class="middle-weekly-report-head">
+            <h3>初中周报</h3>
+            <button class="btn" id="exportMiddleWeeklyReport" type="button">导出图片</button>
+          </div>
+          <div class="table-wrap">
+            <table id="middleWeeklyReportTable">
+              <thead>
+                <tr><th>渠道</th><th class="num">报量</th><th class="num">达成</th><th class="num">达成率</th></tr>
+              </thead>
+              <tbody id="middleWeeklyReportBody"></tbody>
+            </table>
+          </div>
+        </div>
       </section>
     </main>
   </div>
 
   <div class="toast" id="toast"></div>
-  <script src="./app.js?v=20261020-1"></script>
+  <script src="./app.js?v=20261209-1"></script>
 </body>
 </html>
