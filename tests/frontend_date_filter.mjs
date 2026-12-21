@@ -207,6 +207,33 @@ try {
       || JSON.stringify(cumulative.pressed) !== JSON.stringify(["true", "true", "false"])) {
     throw new Error(`daily toggle did not preserve aggregation dimensions: ${JSON.stringify(cumulative)}`);
   }
+
+  if (await page.locator(".field").count() !== 6
+      || await page.locator("#naturalQueryPanel, #naturalQueryButton, aside, [id^=broadcast]").count()) {
+    throw new Error("Retired controls remain or required filters are missing");
+  }
+  await page.click('[aria-label="查看小学渠道"]');
+  const drilldown = await page.evaluate(() => ({
+    headers: [...document.querySelectorAll("#summaryHead th")].map(cell => cell.textContent),
+    channel: document.getElementById("dailyChannelAggregateButton").getAttribute("aria-pressed"),
+    grade: document.getElementById("dailyGradeAggregateButton").getAttribute("aria-pressed"),
+    daily: document.getElementById("toggleDailyButton").getAttribute("aria-pressed"),
+  }));
+  if (!drilldown.headers.includes("招生目标") || drilldown.channel !== "true"
+      || drilldown.grade !== "false" || drilldown.daily !== "false") {
+    throw new Error("Channel drilldown failed after cleanup");
+  }
+  await page.route("**/api/reload-demo", route => route.fulfill({
+    json: { state, sync: { ok: true, syncedAt: "2026-10-07" } },
+  }));
+  await page.click("#demoUploadTopButton");
+  await page.waitForFunction(() =>
+    document.getElementById("dataStatusTitle").textContent === "demo 已更新"
+    && !document.getElementById("demoUploadTopButton").disabled
+  );
+  // HTML escaping is shared with the weekly report image exporter.
+  const escaped = await page.evaluate(() => escapeHtml('<&"'));
+  if (escaped !== "&lt;&amp;&quot;") throw new Error("Shared export helper was removed");
 } finally {
   await browser.close();
 }

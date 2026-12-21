@@ -39,11 +39,12 @@
 - 最新期次以 target 为准，各学部分别按 `春 < 暑 < 秋 < 寒`、期次中的数字排序；并列最高排序键会保留多个期次。默认 `latest_summary` 不含 demo-only 期次；`detail_latest_summary` 还纳入自拼的最新 demo-only 期次。代码：`build_summary.py` 的 `term_key`、`latest_term_rows`、`detail_latest_term_rows`。
 - 状态按顺序判断：目标正且现状 0 → `未开单`；目标 0 且现状正 → `仅现状`；目标正、进度有效且完成率低于进度 → `落后`；目标正且完成率至少 1 → `已完成`；完成率比进度至少高 0.1 → `快`；否则 `正常`。状态是展示端判断，Summary payload 不存状态列。代码：`web/app.js` 的 `rowStatus`；`reports/build_daily_report_images.py` 的 `status_text`。
 - 累计明细的 `下单日期` 是该键最大日期。点击“展示日数据”或在日期控件选中日期会读取 `daily_summary` / `latest_daily_summary`，展示按日去重的 `当日现状`。渠道、年级与日数据三个按钮可组合：未选日数据时，渠道/年级聚合对累计 Summary 行分组；选中日数据时，按学部、期次、所选渠道/年级维度及下单日期汇总每日 Summary 的 `当日现状`。日数据视图只显示当日进量，不显示日粒度目标、差距、完成率或状态；当前视图 CSV 使用相同的列与行。代码：`build_summary.py` 的 `write_outputs`；`web/app.js` 的 `activeRows`、`aggregateDailyRows`、`renderDailySummary`、`currentExportColumns`。
-- 规则化自然语言查询按原始 demo/target 行筛选：当前查询 `成单量` 时求原始列之和，查询 `目标` 时求原始目标之和；成单量问题缺日期、缺业务过滤条件或匹配多义值时要求澄清。业务上已确认查询“成单量”与 Summary“现状”为同一指标，但当前查询未复用 Summary 的 `custom_uid` 去重结果，数值尚不能保证一致。代码：`app.py` 的 `parse_query`、`run_natural_query`、`config/channel_aliases.csv`。
+- 普通渠道聚合按原渠道二级分类（含价体展示）汇总。初中周报单独将 `爆量*`、`常规外呼` 归为`常规`；`LEC内测`、`包包卡`、`外部微转-*`归为`外部`；`AI托管`、`大模型外呼`、`未报量`及其他未匹配渠道归为`LLM`。周报按当前期次范围及渠道、价体、年级筛选汇总初中行；报量为 `目标` 合计，达成为 Summary `现状` 合计，达成率为达成合计除以报量合计，并按整数百分比展示。总计行为三类渠道合计。图片导出只包含周报表格。代码：`web/app.js` 的 `channelReportGroups`、`channelReportGroup`、`middleWeeklyReportRows`、`exportMiddleWeeklyReportImage`；普通聚合使用 `dailyChannelLabel`、`dailyAggregateRows`、`combinedAggregateRows`。
 - LEC 专项图固定筛选小学、`LEC内测`、目标表该范围最新期次和原始价体 100/900/990。配置渠道按 `last_from` 与价体计数，`外部微转`按原始渠道前缀计数，剩余量列为`未配置`；实际占比的分母来自同范围 Summary 现状，目标占比由代码内固定报量除以固定报量合计。分母为 0 时占比为 0。代码：`reports/build_daily_report_images.py` 的 `LEC1_CHANNELS`、`filter_lec1_data`、`render_lec1_share`。
 
 ## 已确认口径与现存差异
 
-- 日数据视图只显示当日现状及汇总，不增加日粒度差距、完成率或状态；[PRD 第 3.2 节](./PRD-progress-dashboard.md#第-32-节-summary-计算模块)已按此口径修正。
-- 自然语言查询“成单量”与 Summary“现状”属于同一业务指标。当前查询求原始 `成单量` 列之和，Summary 按 `custom_uid` 去重；计算路径仍有差异。本次仅记录确认口径，不修改查询结果。
-- 最新期次以 `build_summary.py` 的季节优先、数字其次排序为准；`build_workbook.mjs` 的规则文字已修正。现有生成工作簿的规则页须在后续安全重建时同步更新。
+- 日数据视图只显示当日现状及汇总，不增加日粒度差距、完成率或状态；[PRD 指标与数据口径](./PRD-progress-dashboard.md#指标与数据口径)已按此口径修正。
+- 最新期次以 `build_summary.py` 的季节优先、数字其次排序为准。仓库内旧工作簿规则文字与生成物可能滞后，修改公式或发布数据时需完整重建并读取最终工作簿验证。
+
+自然语言查询与钉钉发送已下线。本次未变更 Summary、日数据、工作簿和播报图的指标公式。

@@ -1,65 +1,86 @@
 # 日追踪看板
 
-读取每日 `tongji_demo.xlsx` 和每周 `tongji_target.xlsx`，生成统一 Summary、网页看板、工作簿、总进度/学部/专项播报图，并支持线上只读同步、钉钉群播报和规则化自然语言查询。
+从每日现状 Excel 和目标 Excel 生成招生进度看板、工作簿与播报图，支持本地操作和线上只读同步。
 
-![日追踪看板最终实现图](./docs/dashboard-implementation.png)
+## 每天怎么用
 
-产品需求见 [PRD](./docs/PRD-progress-dashboard.md)，当前代码的指标与判断口径见 [业务规则](./docs/business-rules.md)，模块和数据流见 [架构](./docs/architecture.md)，历史变更见 [CHANGELOG](./docs/CHANGELOG.md)。
+1. 替换项目根目录的 `tongji_demo.xlsx`，在页面点击「上传今日 demo」。按钮读取本地固定文件，当前没有文件选择器。
+2. 对照小学、初中、高中、自拼的目标、现状、完成率和平均进度，判断完成情况。
+3. 点击学部的「看渠道」，进入该学部最新期次的累计渠道聚合。
+4. 按学部、期次、渠道二级分类、价体、下单日期和年级继续筛选，需要时导出当前视图或 Excel。
 
-## 当前能力
+目标变化时，替换 `tongji_target.xlsx` 后点击「更新 target」。重算会生成 Summary、工作簿和六类播报图，并在配置同步凭据时尝试同步线上。
 
-- 默认按 target 表确定小学、初中、高中、自拼各自最新期次，概览、明细、工作簿、播报图和线上只读 state 共用同一份 Summary。
-- 明细支持最新期次/全部期次切换、多选筛选和当前视图 CSV 导出。「渠道聚合」「年级聚合」「展示日数据」可叠加；选中日数据时按所选维度和下单日期汇总当日进量。
-- 支持总进度、小学、初中、高中、自拼、`lec1元占比` 六类播报图下载；本地配置钉钉 webhook 后可发送到群。
-- 本地更新 demo 或 target 后会重算 Summary、工作簿和播报图，并把 state、工作簿和播报图同步到线上只读看板；失败时进入本地补偿队列。
-- 自然语言查询支持日期、渠道别名、last_from、学部、期次、价体、年级等组合条件，并可导出查询明细。
+## 当前功能
 
-## 当前图片样例
+| 功能 | 当前行为 |
+| --- | --- |
+| 学部概览 | 四学部目标、现状、完成率、平均进度及「看渠道」入口，已移除落后项计数列 |
+| 多选筛选 | 学部、期次、渠道二级分类、价体、下单日期、年级 |
+| 明细视图 | 最新期次与全部期次切换，渠道聚合、年级聚合、日数据可以组合 |
+| 每日进量 | 使用独立每日 Summary，选择下单日期会自动切换日数据 |
+| 初中周报 | 常规、外部、LLM 三类渠道及总计，支持 PNG 导出 |
+| 导出下载 | 当前视图 CSV、最新期次及完整 Summary CSV、Excel 和六类播报图 |
+| 线上只读 | 同步 state、工作簿和播报图，失败写入本地补偿队列 |
 
-| 图片 | 路径 | 用途 |
-|---|---|---|
-| 看板截图 | [docs/dashboard-implementation.png](./docs/dashboard-implementation.png) | README 首页预览，展示当前年级聚合视图 |
-| 技术路线图 | [docs/project-technical-roadmap.png](./docs/project-technical-roadmap.png) | 说明 Excel -> Summary -> 工作簿/播报图/线上只读链路 |
-| 总进度播报图 | [reports/daily_progress/overall_progress.png](./reports/daily_progress/overall_progress.png) | 各学部最新期次总览 |
-| 小学播报图 | [reports/daily_progress/primary_daily_progress.png](./reports/daily_progress/primary_daily_progress.png) | 小学最新期次进度播报 |
-| 初中播报图 | [reports/daily_progress/middle_daily_progress.png](./reports/daily_progress/middle_daily_progress.png) | 初中最新期次进度播报 |
-| 高中播报图 | [reports/daily_progress/high_daily_progress.png](./reports/daily_progress/high_daily_progress.png) | 高中最新期次进度播报 |
-| 自拼播报图 | [reports/daily_progress/zipin_daily_progress.png](./reports/daily_progress/zipin_daily_progress.png) | 自拼最新期次进度播报 |
-| 1 元占比播报图 | [reports/daily_progress/lec1_share.png](./reports/daily_progress/lec1_share.png) | LEC 内测小学量级专项播报 |
+自然语言查询、查询导出和钉钉发送已下线，对应旧接口返回 404。图片生成、下载和线上图片同步继续保留。
 
-## 目录
+## 本地运行
 
-```
-app.py               本地 HTTP 服务和 API
-web/                 看板前端
-outputs/             Summary 计算、工作簿和中间结果
-reports/             播报图生成与导出
-config/              渠道别名和本地服务配置
-tests/               自动化测试
-docs/                PRD、现行业务规则、架构和变更记录
-decisions/           架构决策
-source/              原始需求证据
-rules/               项目规则
-archives/            历史压缩快照
+需要 Python、pandas、openpyxl、Node.js 及生成脚本使用的依赖。仓库没有完整的跨机器安装清单，部分脚本仍引用当前电脑的 Codex 运行时路径。
+
+已有环境中可以运行以下命令。
+
+```sh
+npm install
+python3 app.py
 ```
 
-## 常用操作
+打开 [本地看板](http://127.0.0.1:8766)。服务监听 `0.0.0.0:8766`，启动前需确保输入表和运行依赖齐全。首次缺少产物时会尝试生成数据。
 
-- 启动与重启：`scripts/restart_dashboard.sh`
-- 发布只读看板：`python3 scripts/publish_netlify.py`
-- 线上只读看板：`https://kityhello.dpdns.org/web/index.html`
-- 健康检查：`GET /api/health`
-- 页面入口：`http://127.0.0.1:8766`
-- 修改产品行为前先核对 [PRD](./docs/PRD-progress-dashboard.md)。
+当前电脑已经配置 launchd 时，可以执行 `zsh scripts/restart_dashboard.sh` 重启并自动检查健康接口。该脚本依赖本机服务配置，不能直接用于其他电脑。
 
-## 线上实时同步
+## 配置与发布
 
-本地点击 `上传今日 demo` 或 `更新 target` 后，会先重算本地 Summary、工作簿和播报图，再把最新状态同步到线上只读看板。同步成功后，线上页面刷新即可看到最新数据；同步失败时，本地更新仍保留，页面会显示失败原因。
+- 凭据只放在被 Git 忽略的 `.env.local` 或环境变量中，不提交仓库。
+- 线上同步使用 `DASHBOARD_SYNC_TOKEN`，未单独配置时复用 `REPORT_UPLOAD_TOKEN`。
+- `git push` 发布源代码。线上只读服务的构建配置位于 `netlify.toml`，部署状态需要单独验证。
+- `python3 scripts/publish_netlify.py` 是数据发布流程，会生成及校验产物、创建发布分支和 PR、等待检查、合并并核对线上结果。它会发布业务数据，不应当作普通代码提交命令使用。
+- `python3 scripts/publish_netlify.py --validate-only` 只校验现有产物，不执行发布。
 
-本地同步复用 `.env.local` 中的 `REPORT_UPLOAD_TOKEN`，也可以单独配置 `DASHBOARD_SYNC_TOKEN`。默认同步地址是 `https://kityhello.dpdns.org/api/state` 和 `https://kityhello.dpdns.org/download/workbook`。
+仓库当前公开。真实源表、生成明细和报表应逐次核对发布范围，本次代码精简不更新这些数据。
 
-## 钉钉播报
+线上地址见 [只读看板](https://kityhello.dpdns.org/web/index.html)。本 README 描述仓库功能，不能作为该地址已部署最新提交的证明。
 
-看板支持生成总进度、小学、初中、高中、自拼每日招生进度播报图，以及 `lec1元占比` 播报图。用户可以在本地看板下载图片，也可以通过钉钉机器人发送到群里。
+## 开发与验证
 
-播报图样例和字段口径见 [PRD 的播报图与钉钉模块](./docs/PRD-progress-dashboard.md#第-35-节-播报图与钉钉模块)。真实群播报需要配置 `DINGTALK_WEBHOOK`；如果钉钉客户端需要访问公网图片地址，还需要配置 `DINGTALK_REPORT_BASE_URL`，或配合 `REPORT_IMAGE_UPLOAD_URL` 和 `REPORT_UPLOAD_TOKEN` 上传图片。
+```sh
+node --check web/app.js
+python3 -m unittest discover -s tests -p 'test_server_runtime.py'
+python3 -m unittest discover -s tests -p 'test_natural_query.py'
+python3 -m unittest discover -s tests -p 'test_frontend_date_filter.py'
+```
+
+前端测试需要 Playwright 和本机 Google Chrome，浏览器测试使用模拟 state。`test_natural_query.py` 当前验证旧查询与钉钉接口已返回 404。完整报表、数据与发布任务的验收要求见 [项目规则](./AGENTS.md)。
+
+## 项目导航
+
+| 路径 | 内容 |
+| --- | --- |
+| `app.py` | 本地服务、重算调度、下载和同步 |
+| `web/` | HTML、CSS 和原生 JavaScript 前端 |
+| `outputs/tongji_summary/` | Summary 计算、工作簿生成及产物 |
+| `reports/` | 播报图生成脚本及产物 |
+| `netlify/`、`scripts/` | 只读构建、云端接口、本地重启及发布 |
+| `tests/` | 服务、前端、指标、报表和发布回归测试 |
+| `source/`、`decisions/` | 原始需求证据与架构决策 |
+
+## 文档
+
+- [当前产品需求与验收](./docs/PRD-progress-dashboard.md)
+- [业务规则与指标](./docs/business-rules.md)
+- [架构与数据流](./docs/architecture.md)
+- [使用与运维](./docs/operations.md)
+- [变更记录](./docs/CHANGELOG.md)
+
+原有 `docs/dashboard-implementation.png` 和技术路线图片保留为历史资料，包含旧界面或已下线功能，暂不作为当前首页截图。

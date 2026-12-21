@@ -14,16 +14,6 @@ const state = {
   reportUrls: {},
 };
 
-const naturalQueryState = {
-  context: null,
-  awaitingClarification: false,
-  clarificationRounds: 0,
-  conversation: [],
-  page: 1,
-  pageSize: 10,
-  totalPages: 1,
-};
-
 const apiBase = "";
 const readOnlyMode = window.DASHBOARD_READ_ONLY === true;
 const tableColumns = ["学部", "期次", "线索渠道二级分类", "价体", "年级", "target_time", "下单日期", "目标", "现状", "差距", "完成率", "进度"];
@@ -106,18 +96,6 @@ function toast(message) {
   setTimeout(() => el.classList.remove("show"), 2400);
 }
 
-function uploadStatus(kind, type, message) {
-  const el = document.getElementById(`${kind}UploadStatus`);
-  el.textContent = message;
-  el.className = `upload-status show ${type}`;
-  const statusTitle = document.getElementById("dataStatusTitle");
-  const statusText = document.getElementById("dataStatusText");
-  if (statusTitle && statusText) {
-    statusTitle.textContent = `${kind === "demo" ? "demo" : "target"} ${type === "error" ? "更新失败" : type === "pending" ? "更新中" : "已更新"}`;
-    statusText.textContent = message;
-  }
-}
-
 function syncStatusText(sync) {
   if (sync?.ok) return `线上已同步：${sync.syncedAt || "已完成"}`;
   if (sync?.queued) {
@@ -170,7 +148,7 @@ async function requestJson(url, options, retryOnRestart = false) {
     throw new Error("服务返回的不是 JSON，请确认本地看板服务已启动并刷新页面。");
   }
   if (!res.ok || data.error) {
-    throw new Error(data.error || data.message || data.dingtalk?.errmsg || "请求失败");
+    throw new Error(data.error || data.message || "请求失败");
   }
   return data;
 }
@@ -193,14 +171,7 @@ async function loadState() {
   }
 }
 
-function rowsFromPayload(payload) {
-  const headers = payload.headers;
-  return payload.rows.map(row => Object.fromEntries(headers.map((header, index) => [header, row[index]])));
-}
-
 function renderFileInfo(files) {
-  document.getElementById("demoInfo").innerHTML = `当前：${files.demo?.name || "-"}<br>上传时间：${files.demo?.uploaded_at || "尚未上传"}`;
-  document.getElementById("targetInfo").innerHTML = `当前：${files.target?.name || "-"}<br>上传时间：${files.target?.uploaded_at || "尚未上传"}`;
   const statusTitle = document.getElementById("dataStatusTitle");
   const statusText = document.getElementById("dataStatusText");
   if (statusTitle && statusText) {
@@ -1102,23 +1073,6 @@ function openDailyGradeAggregate() {
   document.getElementById("summary").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-function showBehindDetails(department) {
-  state.scope = "latest";
-  state.chip = "behind";
-  state.showDailyData = false;
-  state.aggregateChannel = false;
-  state.aggregateGrade = false;
-  buildFilters();
-  setSelectedValues("filterDepartment", [department]);
-  ["filterTerm", "filterChannel", "filterPayment", "filterOrderDate", "filterGrade"].forEach(id => {
-    setSelectedValues(id, [], document.getElementById(id).dataset.allLabel || "全部");
-  });
-  document.querySelectorAll(".chip").forEach(el => el.classList.toggle("active", el.dataset.chip === "behind"));
-  document.getElementById("toggleScopeButton").textContent = "切换到全部期次";
-  render();
-  document.getElementById("summary").scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
 function showChannelDetails(department) {
   state.scope = "latest";
   state.chip = "all";
@@ -1137,10 +1091,10 @@ function showChannelDetails(department) {
 }
 
 async function reloadFixedFile(kind) {
-  const button = document.getElementById(`${kind}UploadButton`);
+  const button = document.getElementById(`${kind}UploadTopButton`);
   const label = kind === "demo" ? "demo" : "target";
   toast(`正在读取固定 ${label} 并重算...`);
-  uploadStatus(kind, "pending", `正在读取固定 ${label} 并重算 summary...`);
+  document.getElementById("dataStatusTitle").textContent = `${label} 更新中`;
   button.disabled = true;
   try {
     const data = await requestJson(`/api/reload-${kind}`, { method: "POST" }, true);
@@ -1157,11 +1111,12 @@ async function reloadFixedFile(kind) {
     const fileInfo = data.state.files[kind];
     const uploadedAt = fileInfo?.uploaded_at ? `上传时间：${fileInfo.uploaded_at}` : "已完成重算";
     const syncText = syncStatusText(data.sync);
-    const statusType = data.sync?.ok ? "success" : "pending";
-    uploadStatus(kind, statusType, `${label} 读取成功，summary 已更新。${uploadedAt}。${syncText}`);
+    document.getElementById("dataStatusTitle").textContent = `${label} 已更新`;
+    document.getElementById("dataStatusText").textContent = `${uploadedAt}。${syncText}`;
     toast(data.sync?.ok ? `${label} 已更新并同步线上` : `${label} 本地已更新，线上会自动重试`);
   } catch (error) {
-    uploadStatus(kind, "error", `${label} 读取失败：${error.message}`);
+    document.getElementById("dataStatusTitle").textContent = `${label} 更新失败`;
+    document.getElementById("dataStatusText").textContent = error.message;
     toast(error.message);
   } finally {
     button.disabled = false;
@@ -1177,268 +1132,12 @@ function escapeHtml(value) {
     .replaceAll("'", "&#039;");
 }
 
-function openNaturalQuery() {
-  const panel = document.getElementById("naturalQueryPanel");
-  panel.hidden = false;
-  document.getElementById("mainContent").classList.add("query-mode");
-  document.getElementById("naturalQueryInput").focus();
-}
-
-function closeNaturalQuery() {
-  document.getElementById("naturalQueryPanel").hidden = true;
-  document.getElementById("mainContent").classList.remove("query-mode");
-}
-
-function renderQueryConversation() {
-  const history = document.getElementById("queryConversationHistory");
-  history.innerHTML = "";
-  naturalQueryState.conversation.forEach((turn, index) => {
-    const row = document.createElement("div");
-    row.className = `query-conversation-turn ${turn.role}`;
-    if (
-      naturalQueryState.awaitingClarification
-      && turn.role === "assistant"
-      && index === naturalQueryState.conversation.length - 1
-    ) {
-      row.classList.add("current");
-    }
-
-    const label = document.createElement("span");
-    label.className = "query-conversation-role";
-    label.textContent = turn.role === "user" ? "你" : "系统";
-
-    const message = document.createElement("span");
-    message.className = "query-conversation-message";
-    message.textContent = turn.message;
-
-    row.append(label, message);
-    history.appendChild(row);
-  });
-}
-
-function appendQueryConversationTurn(role, message) {
-  naturalQueryState.conversation.push({ role, message });
-  renderQueryConversation();
-}
-
-function showQueryClarification(message, role = "assistant") {
-  const clarification = document.getElementById("queryClarification");
-  appendQueryConversationTurn(role, message);
-  clarification.hidden = false;
-  document.getElementById("queryResult").hidden = true;
-}
-
-function hideQueryClarification() {
-  const clarification = document.getElementById("queryClarification");
-  clarification.hidden = true;
-}
-
-function resetNaturalQueryConversation() {
-  naturalQueryState.context = null;
-  naturalQueryState.awaitingClarification = false;
-  naturalQueryState.clarificationRounds = 0;
-  naturalQueryState.conversation = [];
-  naturalQueryState.page = 1;
-  renderQueryConversation();
-  hideQueryClarification();
-  document.getElementById("queryResult").hidden = true;
-  const input = document.getElementById("naturalQueryInput");
-  input.value = "";
-  input.placeholder = "例如：6月27日YZY渠道的进量";
-  input.focus();
-}
-
-function renderQueryPagination(result) {
-  naturalQueryState.page = result.page;
-  naturalQueryState.totalPages = result.totalPages;
-
-  document.getElementById("queryPreviousPage").disabled = result.page <= 1;
-  document.getElementById("queryNextPage").disabled = result.page >= result.totalPages;
-  document.getElementById("queryPageSummary").textContent =
-    `共 ${fmtNumber(result.matchedRows)} 条，第 ${result.page}/${result.totalPages} 页`;
-
-  const pageSet = new Set([1, result.totalPages, result.page - 1, result.page, result.page + 1]);
-  const pages = [...pageSet]
-    .filter(page => page >= 1 && page <= result.totalPages)
-    .sort((a, b) => a - b);
-  const container = document.getElementById("queryPageNumbers");
-  container.innerHTML = "";
-  pages.forEach((page, index) => {
-    if (index > 0 && page - pages[index - 1] > 1) {
-      const gap = document.createElement("span");
-      gap.textContent = "…";
-      container.appendChild(gap);
-    }
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = page;
-    button.dataset.queryPage = page;
-    button.classList.toggle("active", page === result.page);
-    button.setAttribute("aria-label", `第${page}页`);
-    container.appendChild(button);
-  });
-}
-
-function renderNaturalQueryResult(result) {
-  const conditions = result.conditions;
-  naturalQueryState.context = {
-    date: conditions.date,
-    last_from: conditions.last_from,
-    channel_name: conditions.channelName,
-    channel_field: conditions.channel_field,
-    channel_value: conditions.channel_value,
-    payment: conditions.payment,
-    metric: conditions.metric,
-    filters: conditions.filters,
-    group_by: conditions.groupBy,
-  };
-  naturalQueryState.awaitingClarification = false;
-  naturalQueryState.clarificationRounds = 0;
-
-  const conditionList = document.getElementById("queryConditionList");
-  const conditionValues = [];
-  if (conditions.date) conditionValues.push(`日期：${conditions.date}`);
-  Object.entries(conditions.filters || {}).forEach(([field, value]) => {
-    conditionValues.push(`${field}：${Array.isArray(value) ? value.join("、") : value}`);
-  });
-  if (conditions.last_from) conditionValues.push(`last_from：${conditions.last_from}`);
-  conditionValues.push(`指标：${conditions.metric}`);
-  conditionList.innerHTML = conditionValues
-    .map(value => `<span>${escapeHtml(value)}</span>`)
-    .join("");
-
-  document.getElementById("queryInterpretation").open = false;
-  document.getElementById("queryAnswer").textContent = result.answer;
-  document.getElementById("queryResult").hidden = false;
-  document.getElementById("naturalQueryInput").placeholder = "例如：6月27日YZY渠道的进量";
-
-  const numericColumns = new Set(["价体", "成单量", "目标"]);
-  document.getElementById("queryResultHead").innerHTML = result.columns
-    .map(column => `<th class="${numericColumns.has(column) ? "num" : ""}">${escapeHtml(column)}</th>`)
-    .join("");
-
-  const tbody = document.getElementById("queryResultBody");
-  tbody.innerHTML = result.rows.length
-    ? result.rows.map(row => `
-      <tr>
-        ${result.columns.map(column => `
-          <td class="${numericColumns.has(column) ? "num" : ""}">${escapeHtml(row[column])}</td>
-        `).join("")}
-      </tr>
-    `).join("")
-    : `<tr><td colspan="${result.columns.length}">没有匹配的查询明细</td></tr>`;
-
-  renderQueryPagination(result);
-}
-
-async function requestNaturalQuery(query, page = 1) {
-  const submitButton = document.getElementById("naturalQuerySubmit");
-  submitButton.disabled = true;
-  try {
-    const result = await requestJson("/api/query", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        query,
-        context: naturalQueryState.context,
-        page,
-        pageSize: naturalQueryState.pageSize,
-      }),
-    });
-
-    if (result.status === "needs_clarification") {
-      naturalQueryState.clarificationRounds += 1;
-      if (naturalQueryState.clarificationRounds > 2) {
-        naturalQueryState.context = null;
-        naturalQueryState.awaitingClarification = false;
-        showQueryClarification("信息仍不完整，请重新输入包含日期和渠道的完整问题。");
-        return;
-      }
-      naturalQueryState.context = result.context;
-      naturalQueryState.awaitingClarification = true;
-      showQueryClarification(result.question);
-      const input = document.getElementById("naturalQueryInput");
-      input.value = "";
-      input.placeholder = result.question;
-      input.focus();
-      return;
-    }
-
-    hideQueryClarification();
-    renderNaturalQueryResult(result);
-  } catch (error) {
-    showQueryClarification(error.message);
-  } finally {
-    submitButton.disabled = false;
-  }
-}
-
-async function submitNaturalQuery() {
-  const input = document.getElementById("naturalQueryInput");
-  const query = input.value.trim();
-  if (!query) {
-    toast("请输入查询问题");
-    input.focus();
-    return;
-  }
-  if (!naturalQueryState.awaitingClarification) {
-    naturalQueryState.context = null;
-    naturalQueryState.clarificationRounds = 0;
-    naturalQueryState.conversation = [];
-  }
-  naturalQueryState.awaitingClarification = false;
-  appendQueryConversationTurn("user", query);
-  await requestNaturalQuery(query, 1);
-}
-
-async function loadNaturalQueryPage(page) {
-  if (!naturalQueryState.context) return;
-  await requestNaturalQuery("", page);
-}
-
-async function broadcastReport(dept) {
-  const labels = { overall: "总进度", primary: "小学", middle: "初中", high: "高中", zipin: "自拼", lec1: "1元占比" };
-  toast(`正在播报${labels[dept]}图片到钉钉...`);
-  try {
-    const result = await requestJson("/api/broadcast-report", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ dept }),
-    });
-    const warning = result.localOnlyUrl ? "；当前图片地址是本机地址，群内其他人可能无法打开" : "";
-    toast(`已发送${result.label}播报图${warning}`);
-  } catch (error) {
-    toast(error.message);
-  }
-}
-
 function bindEvents() {
-  if (readOnlyMode) {
-    [
-      "demoUploadButton",
-      "targetUploadButton",
-      "demoUploadTopButton",
-      "targetUploadTopButton",
-      "naturalQueryButton",
-      "exportQuery",
-      "broadcastOverall",
-      "broadcastPrimary",
-      "broadcastMiddle",
-      "broadcastHigh",
-      "broadcastLec1",
-    ].forEach(id => {
-      document.getElementById(id).hidden = true;
-    });
-    document.querySelectorAll(".upload-status").forEach(element => {
-      element.hidden = true;
-    });
+  for (const kind of ["demo", "target"]) {
+    const button = document.getElementById(kind + "UploadTopButton");
+    button.hidden = readOnlyMode;
+    button.addEventListener("click", () => reloadFixedFile(kind));
   }
-
-  document.getElementById("demoUploadButton").addEventListener("click", () => reloadFixedFile("demo"));
-  document.getElementById("targetUploadButton").addEventListener("click", () => reloadFixedFile("target"));
-  document.getElementById("demoUploadTopButton").addEventListener("click", () => reloadFixedFile("demo"));
-  document.getElementById("targetUploadTopButton").addEventListener("click", () => reloadFixedFile("target"));
-
   document.addEventListener("click", closeMultiSelectMenus);
   window.addEventListener("resize", repositionOpenMultiSelectMenus);
   window.addEventListener("scroll", repositionOpenMultiSelectMenus, true);
@@ -1463,8 +1162,6 @@ function bindEvents() {
     renderMiddleWeeklyReport();
   });
   document.getElementById("exportMiddleWeeklyReport").addEventListener("click", exportMiddleWeeklyReportImage);
-  document.getElementById("showAllButton").addEventListener("click", () => { if (state.scope !== "all") toggleScope(); });
-  document.getElementById("refreshButton").addEventListener("click", loadState);
   document.getElementById("exportLatest").addEventListener("click", () => {
     if (readOnlyMode) exportRows(state.latestRows, "summary_latest.csv");
     else location.href = `${apiBase}/download/summary?scope=latest`;
@@ -1477,56 +1174,12 @@ function bindEvents() {
   document.getElementById("downloadWorkbook").addEventListener("click", () => {
     location.href = readOnlyMode ? "/download/workbook" : `${apiBase}/download/workbook`;
   });
-  document.getElementById("exportQuery").addEventListener("click", () => location.href = `${apiBase}/download/query`);
-  document.getElementById("naturalQueryButton").addEventListener("click", openNaturalQuery);
-  document.getElementById("closeNaturalQuery").addEventListener("click", closeNaturalQuery);
-  document.getElementById("restartNaturalQuery").addEventListener("click", resetNaturalQueryConversation);
-  document.getElementById("naturalQueryForm").addEventListener("submit", event => {
-    event.preventDefault();
-    submitNaturalQuery();
-  });
-  document.querySelectorAll("[data-query-example]").forEach(button => {
-    button.addEventListener("click", () => {
-      naturalQueryState.context = null;
-      naturalQueryState.awaitingClarification = false;
-      naturalQueryState.clarificationRounds = 0;
-      naturalQueryState.conversation = [];
-      renderQueryConversation();
-      hideQueryClarification();
-      const input = document.getElementById("naturalQueryInput");
-      input.value = button.dataset.queryExample;
-      input.focus();
-    });
-  });
-  document.getElementById("queryPageSize").addEventListener("change", event => {
-    naturalQueryState.pageSize = Number(event.target.value);
-    loadNaturalQueryPage(1);
-  });
-  document.getElementById("queryPreviousPage").addEventListener("click", () => {
-    loadNaturalQueryPage(naturalQueryState.page - 1);
-  });
-  document.getElementById("queryNextPage").addEventListener("click", () => {
-    loadNaturalQueryPage(naturalQueryState.page + 1);
-  });
-  document.getElementById("queryPageNumbers").addEventListener("click", event => {
-    const button = event.target.closest("[data-query-page]");
-    if (button) loadNaturalQueryPage(Number(button.dataset.queryPage));
-  });
-  document.getElementById("downloadQueryResult").addEventListener("click", () => {
-    location.href = `${apiBase}/download/query`;
-  });
   document.getElementById("reportPrimary").addEventListener("click", () => openReport("primary"));
   document.getElementById("reportOverall").addEventListener("click", () => openReport("overall"));
   document.getElementById("reportMiddle").addEventListener("click", () => openReport("middle"));
   document.getElementById("reportHigh").addEventListener("click", () => openReport("high"));
   document.getElementById("reportZipin").addEventListener("click", () => openReport("zipin"));
   document.getElementById("reportLec1").addEventListener("click", () => openReport("lec1"));
-  document.getElementById("broadcastPrimary").addEventListener("click", () => broadcastReport("primary"));
-  document.getElementById("broadcastOverall").addEventListener("click", () => broadcastReport("overall"));
-  document.getElementById("broadcastMiddle").addEventListener("click", () => broadcastReport("middle"));
-  document.getElementById("broadcastHigh").addEventListener("click", () => broadcastReport("high"));
-  document.getElementById("broadcastZipin").addEventListener("click", () => broadcastReport("zipin"));
-  document.getElementById("broadcastLec1").addEventListener("click", () => broadcastReport("lec1"));
 }
 
 function toggleScope() {
