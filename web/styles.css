@@ -558,6 +558,23 @@ td.num, th.num { text-align: right; }
   min-width: 1160px;
 }
 
+#summary.daily-mode .daily-aggregate-table {
+  min-width: 0;
+}
+
+#summary.daily-mode .daily-aggregate-table :is(th, td) {
+  padding-inline: clamp(6px, 1.2vw, 16px);
+  font-variant-numeric: tabular-nums;
+}
+
+#summary.daily-mode .daily-aggregate-table th:last-child {
+  width: 16%;
+}
+
+#summary.daily-mode .daily-aggregate-table th:nth-last-child(2) {
+  width: 24%;
+}
+
 .daily-table th,
 .daily-table td {
   padding: 11px 12px;
@@ -607,29 +624,24 @@ td.num, th.num { text-align: right; }
   white-space: nowrap;
 }
 
-.daily-aggregate-table th:nth-child(1),
-.daily-aggregate-table td:nth-child(1) {
+#summary:not(.daily-mode) .daily-aggregate-table :is(th, td):nth-child(1) {
   width: 72px;
 }
 
-.daily-aggregate-table th:nth-child(2),
-.daily-aggregate-table td:nth-child(2) {
+#summary:not(.daily-mode) .daily-aggregate-table :is(th, td):nth-child(2) {
   width: 92px;
 }
 
-.daily-aggregate-table th:nth-child(3),
-.daily-aggregate-table td:nth-child(3) {
+#summary:not(.daily-mode) .daily-aggregate-table :is(th, td):nth-child(3) {
   min-width: 190px;
 }
 
-.daily-aggregate-table th:nth-child(n+4),
-.daily-aggregate-table td:nth-child(n+4) {
+#summary:not(.daily-mode) .daily-aggregate-table :is(th, td):nth-child(n+4) {
   min-width: 86px;
   font-variant-numeric: tabular-nums;
 }
 
-.daily-aggregate-table th:last-child,
-.daily-aggregate-table td:last-child {
+#summary:not(.daily-mode) .daily-aggregate-table :is(th, td):last-child {
   min-width: 76px;
 }
 
